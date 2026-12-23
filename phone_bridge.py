@@ -47,6 +47,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(BASE, "phone_log.txt")
 STATUS_PATH = os.path.join(BASE, "status.json")
 CMD_PATH = os.path.join(BASE, "cmd.json")
+SMS_INBOX_PATH = os.path.join(BASE, "sms_inbox.jsonl")
 
 CONFIG_PATH = os.path.join(BASE, "config.json")
 
@@ -424,6 +425,7 @@ class Phone:
         self.cpcmreg_ok = False
         self.pending_recovery = False
         self.recover_until = 0.0
+        self.pending_sms_read = None
 
     def open_at(self):
         while True:
@@ -588,7 +590,11 @@ class Phone:
             return
         if "+CMTI" in line:
             log(f"incoming SMS stored: {line}")
-            set_state(state=state.get("state", "idle"))
+            m = re.search(r'\+CMTI:\s*"\w+",\s*(\d+)', line)
+            if m:
+                # The AT reader thread itself fetches the text (it is the
+                # only port reader - no race), see _service_sms_read().
+                self.pending_sms_read = int(m.group(1))
             return
         if line.startswith("+CMT") or line.startswith("+CEREG") or line.startswith("SMS DONE"):
             log(f"URC: {line}")
@@ -738,6 +744,49 @@ class Phone:
                     self.handle_line(raw.decode(errors="ignore"))
             self.maybe_answer()
             self.maybe_recover()
+            self._service_sms_read()
+
+    def _service_sms_read(self):
+        """Fetch a freshly stored SMS (set by the +CMTI branch).
+
+        Before this existed, arrivals were only logged - the text sat
+        unread in SIM storage until a test SMS from the owner proved
+        the gap. Runs in the AT reader thread, the only port reader,
+        so the CMGR exchange cannot race another reader. Skipped
+        during a call.
+        """
+        if self.pending_sms_read is None or self.session:
+            return
+        idx, self.pending_sms_read = self.pending_sms_read, None
+        try:
+            self.at.write(b"AT+CMGF=1\r")
+            time.sleep(0.3)
+            self.at.read_all()
+            self.at.write(f"AT+CMGR={idx}\r".encode())
+            buf = b""
+            t0 = time.time()
+            while time.time() - t0 < 2.5:
+                chunk = self.at.read(1024)
+                if chunk:
+                    buf += chunk
+                    if b"\r\nOK\r\n" in buf or b"ERROR" in buf:
+                        break
+            text = buf.decode(errors="ignore")
+            m = re.search(r'\+CMGR:\s*"[^"]*","([^"]*)","[^"]*","([^"]*)"\s*\r?\n(.*?)\r?\nOK', text, re.S)
+            if not m:
+                log(f"SMS read idx {idx}: unparsed reply {text[:120]!r}")
+                return
+            sender, sms_time, body = m.group(1), m.group(2), m.group(3).strip()
+            entry = {
+                "received_local": datetime.now().isoformat(timespec="seconds"),
+                "index": idx, "sender": sender, "sms_time": sms_time,
+                "text": body,
+            }
+            with open(SMS_INBOX_PATH, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            log(f"SMS from {sender}: {body[:80]}")
+        except serial.SerialException as e:
+            log(f"SMS read idx {idx} failed: {e}")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,11 @@ SIM7600G-H USB dongle and any SIM card are all it takes:
   drop a `cmd.json` next to the script
   (`{"action":"dial","number":"+1..."}`, `{"action":"hangup"}`,
   `{"action":"sms","number":"+1...","text":"..."}`).
+- Incoming SMS are actually *read*, not just logged: on arrival the
+  bridge fetches the text from SIM storage and appends it as a JSON
+  line to `sms_inbox.jsonl` next to the script, where any watcher (a
+  cron job, a dashboard, the assistant itself) can pick it up and
+  deliver it to the owner.
 
 ## Architecture
 
@@ -194,6 +199,17 @@ suspend is allowed to power down the modem's USB device; the audio path
 dies in ways that look exactly like the modem wedge. Disable selective
 suspend for the active power plan (both AC and DC) before blaming the
 modem.
+
+**9. An SMS arrival is not an SMS read.** At first the bridge treated
+`+CMTI` as a log line — "incoming SMS stored" — and moved on. The text
+itself stayed in SIM storage, unread, and nothing anywhere noticed. It
+took a deliberate test message from the owner ("just a test to see
+whether you'd notice :)") to expose the hole: the line had a fully
+working *voice* path and a write-only *text* path. Fix: the AT reader
+thread itself (the only port reader, so the exchange can't race)
+services the arrival — `AT+CMGR` the stored index, parse
+sender/time/body, append a JSON line to `sms_inbox.jsonl`. A watcher
+outside the bridge delivers new entries to the owner.
 
 ## Limitations
 
