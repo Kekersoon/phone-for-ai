@@ -1,6 +1,6 @@
 """Raise the desktop app's voice session in the phone chat (start_session.py).
 
-Fired by quill_phone.py on the first RING of an incoming call: the voice
+Fired by phone_bridge.py on the first RING of an incoming call: the voice
 session idle-dies after ~5-6 min of silence and cannot be kept alive with
 noise (measured in testing), so it is started on demand during the ring
 window, before the bridge answers.

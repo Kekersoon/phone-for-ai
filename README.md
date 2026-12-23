@@ -29,7 +29,7 @@ SIM7600G-H USB dongle and any SIM card are all it takes:
 ```
                         ┌──────────────────────── Windows PC ────────────────────────┐
                         │                                                            │
-  caller ⇄ cellular ⇄ SIM7600G-H ── AT commands (COM5) ──► quill_phone.py            │
+  caller ⇄ cellular ⇄ SIM7600G-H ── AT commands (COM5) ──► phone_bridge.py            │
                         │        └── PCM audio (COM4, 16 kHz mono) ──┐               │
                         │                                            │               │
                         │   downlink: modem PCM ─► resample 48 kHz ─► VB-CABLE Input │
@@ -43,7 +43,7 @@ SIM7600G-H USB dongle and any SIM card are all it takes:
                         │         filter ─► VAD gate (RMS + hangover) ─► downsample  │
                         │         16 kHz ─► modem PCM ─► caller                      │
                         │                                                            │
-                        │   on first RING: quill_phone.py ─► start_session.py      │
+                        │   on first RING: phone_bridge.py ─► start_session.py      │
                         │   (clicks the app's Call button, pixel-verifies the        │
                         │    mic-confirmation modal if it appears)                   │
                         └────────────────────────────────────────────────────────────┘
@@ -109,7 +109,7 @@ SIM7600G-H USB dongle and any SIM card are all it takes:
    button, and adjust `APP_PROCESS`, `WIN_RECT`, `CLICK_CHAT`,
    `CLICK_CALL` (and the dialog fractions `DLG_*` if your layout
    differs).
-8. **Run.** `pythonw quill_phone.py` from the repo folder. Watch
+8. **Run.** `pythonw phone_bridge.py` from the repo folder. Watch
    `phone_log.txt` and `status.json`.
 9. **Optional autostart.** Run `scripts/register_autostart.ps1` to
    register a Task Scheduler logon task that starts the bridge and
